@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mathmetry-note"
+version = "0.1.0"
+description = "수학 해설지 hwpx 를 손글씨 풀이 노트(.goodnotes, PDF)로 만드는 MCP 서버"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+# PyMuPDF 2 는 쓰지 않는 꾸러미(라이선스 표시가 없는 것 포함)를 여럿 더 받으므로 1 까지만
+dependencies = ["PyMuPDF>=1.26,<2", "Pillow>=11"]
+
+[project.urls]
+Source = "https://github.com/kyijgnes/mathmetry-note"
+
+[project.scripts]
+mathmetry-note = "mathmetry_note.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mathmetry_note"]

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.hwpx binary
+*.goodnotes binary
+*.png binary

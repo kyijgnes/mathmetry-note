@@ -1,0 +1,38 @@
+{
+  "manifest_version": "0.4",
+  "name": "mathmetry-note",
+  "display_name": "손풀이 노트",
+  "version": "0.1.0",
+  "description": "수학 해설지 hwpx 를 손글씨 풀이 노트(.goodnotes, PDF)로 만들기",
+  "long_description": "해설지와 문제지(hwpx)를 넣으면 대화 중인 클로드가 풀이 대본을 쓰고, 이 서버가 손글씨 노트로 조판합니다. 결과는 내 문서의 Mathmetry MCP 폴더에 저장됩니다.",
+  "author": {
+    "name": "mathmetry-note"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kyijgnes/mathmetry-note"
+  },
+  "license": "AGPL-3.0-or-later",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/mathmetry_note/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "mathmetry-note"]
+    }
+  },
+  "tools": [
+    {"name": "open_solution", "description": "해설지와 문제지를 넣고 문항 목록 받기"},
+    {"name": "read_items", "description": "문항의 문제와 해설 재료 받기"},
+    {"name": "save_script", "description": "문항의 풀이 대본을 검증해 저장하기"},
+    {"name": "make_note", "description": "손글씨 노트와 PDF 만들기"},
+    {"name": "view_pages", "description": "만든 노트의 쪽 그림 보기"}
+  ],
+  "keywords": ["수학", "해설지", "hwpx", "손글씨", "GoodNotes"],
+  "compatibility": {
+    "platforms": ["win32", "darwin", "linux"],
+    "runtimes": {
+      "python": ">=3.10"
+    }
+  }
+}
