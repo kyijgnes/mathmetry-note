@@ -1,0 +1,30 @@
+# 창구 워커 설정. 빈 값은 올리기 전에 채운다(읽어보기.md). secret 둘(MATHMETRY_HUB_TOKEN, PC_KEY_HASH)은 여기 적지 않는다.
+name = "mathmetry-note-web"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+compatibility_flags = ["global_fetch_strictly_public"]
+workers_dev = true
+preview_urls = false
+
+[vars]
+SENDER = ""
+SOURCE_URL = "https://github.com/kyijgnes/mathmetry-note"
+MATHMETRY_HUB_URL = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mathmetry-note-web"
+database_id = ""
+
+[[kv_namespaces]]
+binding = "FILES"
+id = ""
+
+[triggers]
+crons = ["17 * * * *"]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = false

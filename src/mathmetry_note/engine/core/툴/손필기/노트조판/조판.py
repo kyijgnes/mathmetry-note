@@ -28,6 +28,19 @@ _로마숫자 = {c: unicodedata.normalize("NFKC", c) for c in map(chr, range(0x2
          if unicodedata.normalize("NFKC", c).isascii()}
 
 
+# 위·아래 첨자 글자(² ₁): 작은 숫자를 올리거나 내려 그린다 {글자: (숫자, 기준선에서 옮길 대문자 높이 비)}
+_첨자글자 = {c: (unicodedata.normalize("NFKC", c), -0.5 if unicodedata.decomposition(c).startswith("<super>") else 0.2)
+         for c in "²³¹⁰⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ₀₁₂₃₄₅₆₇₈₉₊₋ₙ"}
+첨자글자크기 = 0.62
+
+
+def _풀린글자(ch):
+    """표본도 짓는 법도 없는 글자를 같은 뜻의 흔한 글자들로 푼다(전각 `Ａ` → A, 반각·옛 자모 `ﾤ`·`ᄀ` → ㄴ·ㄱ, `㈁` → (ㄴ)). 없으면 빈 글"""
+    t = "".join(_옛초성.get(c, c) for c in unicodedata.normalize("NFKC", ch))
+    return "" if t == ch else t
+
+
+_옛초성 = {chr(0x1100 + i): c for i, c in enumerate("ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ")}
 _원숫자 = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 동그라미글자 = {c: str(i + 1) for i, c in enumerate(_원숫자)}
 동그라미글자.update({c: "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"[i] for i, c in enumerate("㉠㉡㉢㉣㉤㉥㉦㉧㉨㉩㉪㉫㉬㉭")})
@@ -97,6 +110,9 @@ x높이비 = 0.74        # x 높이 = 대문자 높이 × 이것
 그림글배 = 0.85       # 다시 그린 그림(`그림명세`)의 라벨 글 크기 = 본문 × 이것
 그림글틈 = 2.0        # 라벨 ↔ 붙은 점·선(쪽 pt)
 행렬칸틈 = 8.0        # 행렬 칸 ↔ 칸(pt × sz)
+긴식줄임 = (0.92, 0.85, 0.78, 0.7)     # 끊을 자리가 없는 긴 식의 글씨 크기(차례로 해 본다)
+_여는글, _닫는글 = {"[", "\\{", "\\lbrace", "\\lfloor", "\\lceil", "\\langle"}, {"]", "\\}", "\\rbrace", "\\rfloor", "\\rceil", "\\rangle"}
+행렬분수틈 = 9.0      # 분수가 든 행렬 줄의 위아래 틈
 행렬줄틈 = 4.0        # 행렬 줄 ↔ 줄(pt × sz)
 _여닫이 = {"pmatrix": ("(", ")"), "bmatrix": ("[", "]"), "Bmatrix": ("{", "}"), "vmatrix": ("|", "|"),
          "Vmatrix": ("‖", "‖"), "cases": ("{", "")}
@@ -369,7 +385,7 @@ def 상자들(줄들):
             continue
         m = min(v, len(줄들) - i)
         if m >= 2:
-            색 = 줄.get("상자색") if 줄.get("상자색") in 양식꼴.색들 else "검정"
+            색 = 줄.get("상자색") if 줄.get("상자색") in (*양식꼴.색들, "회색") else "검정"
             out.append((i, m, 색))
             끝 = i + m
     return out
@@ -387,7 +403,7 @@ def _칠까지(sts):
         ys = [yy for pc in s["pts"] for _, yy in pc]
         if not ys:
             continue
-        p = 3.0 if s.get("ans") else (표시틈 if s["표시"][1] != "밑선" else 밑선틈) if s.get("표시") else 2.0 if s.get("형광") is not None else 0.0
+        p = 3.0 if s.get("ans") else (표시틈 if s["표시"][1] != "밑선" else 밑선틈) if s.get("표시") else 표시틈 + 네모굵기 / 2 if isinstance(s.get("네모"), tuple) else 2.0 if s.get("형광") is not None else 0.0
         칠 = 칠 or p > 0
         위 = min(ys) - p if 위 is None else min(위, min(ys) - p)
         아래 = max(ys) + p if 아래 is None else max(아래, max(ys) + p)
@@ -428,6 +444,9 @@ def 칸묶음들(줄들):
 표시꼴들 = ("상자", "동그라미", "밑선", "갈래", "이음", "글자")
 모양꼴들 = ("상자", "동그라미", "밑선")
 표시뜻들 = ("조건", "핵심", "작은값", "갈래", "답")
+맞춤최대 = 3.0        # 세로 줄맞춤(`표시` 꼴 「맞춤」)으로 한 기호를 오른쪽으로 미는 한계(칸 배수). 넘으면 그 기호부터 안 맞춘다
+네모굵기 = 3.4        # 원본 네모(`표시` 꼴 「네모」) 선 굵기(쪽 pt)
+곧은메모틈 = 3.0      # 곧은 화살표가 메모 글 양 끝에서 이만큼 안쪽에 닿아야 한다(쪽 pt)
 표시틈 = 3.0          # 표시 상자·동그라미 ↔ 항 획(쪽 pt)
 밑선틈 = 2.0          # 밑선 ↔ 항 아래끝(쪽 pt)
 밑선굵기 = 1.04
@@ -474,6 +493,20 @@ def _옆자리(줄):
         return None
     명세 = 줄.get("그림명세") if isinstance(줄.get("그림명세"), dict) else {}
     return (2 if 명세.get("종류") in ("수직선", "표") else 1), 닻
+
+
+def 묶음다시(옛, 새):
+    """`묶음` N 은 원래 줄로 센 수다. 사이에 까닭 줄이 끼었으면 그만큼 늘리고, 묶인 줄이 앞 단계에 있으면 뗀다. 새 줄을 제자리에서 고침"""
+    자리 = {z.get("id"): i for i, z in enumerate(새)}
+    for i, z in enumerate(옛):
+        n, 끝 = _묶음수(z), 자리.get(z.get("id"))
+        if not n or i < n or 끝 is None:
+            continue
+        첫 = 자리.get(옛[i - n].get("id"))
+        if 첫 is None or 첫 >= 끝 or any(y.get("_단계머리") for y in 새[첫:끝]):
+            새[끝].pop("묶음", None)
+        else:
+            새[끝]["묶음"] = 끝 - 첫
 
 
 def _쌍점앞(t):
@@ -587,6 +620,18 @@ def _표시들(줄):
     return out
 
 
+def _맞춤들(줄):
+    """`표시` 의 꼴 「맞춤」 → [(줄 글 자리, 묶음 열쇠)] 왼쪽부터. 글이 바뀌어 자리가 어긋난 것부터는 뺀다(`그대로.배치달기` 가 단다)"""
+    out = []
+    for d in 줄.get("표시") or []:
+        if isinstance(d, dict) and d.get("꼴") == "맞춤":
+            a = d.get("자리")
+            if not isinstance(a, int) or not d.get("항") or not (줄.get("text") or "").startswith(d["항"], a):
+                break
+            out.append((a, d.get("묶음")))
+    return out
+
+
 def 대본인가(줄들):
     """손풀이 대본 풀이줄인가(줄에 `띄움`·`원문` 칸이 있음). 자동 나란히는 대본에만: 손필기 판독 풀이줄은 원본 배치를
     판독이 `칸` 으로 이미 옮겼으므로 갈래를 새로 나란히 세우면 원본과 달라진다(옛 풀이줄은 전과 같은 노트)"""
@@ -680,6 +725,69 @@ def 결론통째(tex):
     return at > 0 and bool(_이름.match(t[:at])) and bool(t[at + 1:].strip())
 
 
+_답기호끝 = re.compile(r"[\s$]*[①-⑳]?[\s$.]*$")
+_이름값들 = re.compile(r"[\s$]*(?:,|또는|혹은|이고|그리고|과|와|및)[\s$]*")
+
+
+def _나눈자리(글, a, b):
+    """글[a:b] 를 맨 바깥(괄호 밖) 쉼표·「또는」 에서 나눈 조각 자리들"""
+    out, d, i, 시작 = [], 0, a, a
+    while i < b:
+        c = 글[i]
+        if c in "{([":
+            d += 1
+        elif c in "})]":
+            d -= 1
+        m = _이름값들.match(글, i, b) if d == 0 and (i == a or 글[i - 1] != "\\") else None
+        if m and m.end() > i:
+            out.append((시작, i))
+            i = 시작 = m.end()
+            continue
+        i += 1
+    return out + [(시작, b)]
+
+
+def 답통째(글):
+    """결론 줄에서 답이 줄 끝 식 하나로 안 끝나는 두 꼴의 답 자리 (시작, 끝) 또는 None:
+    `∴ a=2/3, b=-1` 처럼 `이름=값` 이 둘 넘게 이어짐 → 이름부터 끝 값까지, `∴ 기본행 연산 이용` 처럼 ∴ 뒤가 글뿐임 → 그 글 전체."""
+    m = re.match(r"[\s$]*(?:\\therefore(?![A-Za-z])|∴)[\s$~]*", 글 or "")
+    if not m:
+        return None
+    a, b = m.end(), _답기호끝.search(글).start()
+    쌍점 = max(글.rfind(" : ", a, b), 글.rfind(" :$", a, b))
+    if 쌍점 >= 0:
+        a = 쌍점 + 3
+    while a < b and 글[a] in " $~":
+        a += 1
+    if a >= b or 글[a:b].rstrip(" $").endswith(":"):       # 「항상 참인 것 : ④」 는 기호가 곧 답
+        return None
+    if "$" not in 글[a:b] and "\\" not in 글[a:b] and re.search("[가-힣]", 글[a:b]):
+        기호 = re.match(r"[①-⑳]", 글[a:b])                    # 「② 는 거짓」 은 기호가 곧 답
+        return (a, a + 1) if 기호 else (a, b)
+    조각 = _나눈자리(글, a, b)
+    if len(조각) < 2:
+        return None
+    for s, e in 조각:
+        t = 글[s:e].strip(" $")
+        at = t.find("=")
+        if at < 0 or not _이름.match(t[:at]) or not t[at + 1:].strip() or re.search("[가-힣→⇒]", t):
+            return None
+    return a, b
+
+
+def _답찾기(글, 항):
+    """대본이 「답」 이라 짚은 항의 자리. 같은 식이 앞에도 있으면(`=\\ln 2-\\ln 1=\\ln 2`) 답은 줄 끝 것이고, 앞에 붙은 `=` 은 답이 아니다."""
+    if not isinstance(항, str) or "#" in 항:
+        return 찾기(글, 항)
+    m = re.match(r"[\s$]*=(?=[\s$]*\S)", 항)
+    if m:
+        항 = 항[m.end():]
+    끝, n = None, 1
+    while (z := 찾기(글, f"{항}#{n}")) and z != 끝:
+        끝, n = z, n + 1
+    return 끝
+
+
 def _결론머리(덩이, i):
     """덩이[i](줄 끝 수식)가 감쌀 `∴` 결론(`결론통째`)이면 ∴ 가 든 덩이 차례, 아니면 None.
     `$\\therefore a = …$` 은 i, `$\\therefore$ $a = …$`·`∴ $a = …$` 은 앞 덩이."""
@@ -700,6 +808,57 @@ def _결론머리(덩이, i):
 
 # 판독 `형광`(답이 아닌 두른 항) 칠: 원본 노트의 회색 형광펜처럼 옅게(글씨 뒤)
 형광색 = (0.8, 0.8, 0.8, 0.5)
+
+
+글띠틈 = 12.0         # 한 줄에서 이보다 좁은 틈(글자·낱말 사이)은 글이 이어진 것으로 본다: 화살표가 그 사이로 못 지나감
+
+
+def 글띠들(획들, 위, 아래, 뺄줄=()):
+    """높이 위~아래에 걸친 줄 글의 가로 자리 [(왼, 오른)…]. 낱자가 아니라 이어진 글 덩이로. 화살표 획(`화살`)과 형광은 뺀다. `검사` 도 쓴다"""
+    줄별 = {}
+    for s in 획들:
+        if s.get("줄") is None or s["줄"] in 뺄줄 or s.get("highlighter") or s.get("화살"):
+            continue
+        ps = [p for pc in s["pts"] for p in pc]
+        if ps and max(p[1] for p in ps) >= 위 and min(p[1] for p in ps) <= 아래:
+            줄별.setdefault(s["줄"], []).append((min(p[0] for p in ps), max(p[0] for p in ps)))
+    out = []
+    for 폭들 in 줄별.values():
+        폭들.sort()
+        띠 = [list(폭들[0])]
+        for a, b in 폭들[1:]:
+            if a - 띠[-1][1] <= 글띠틈:
+                띠[-1][1] = max(띠[-1][1], b)
+            else:
+                띠.append([a, b])
+        out += [tuple(t) for t in 띠]
+    return out
+
+
+def 빈그림빼기(줄들, 그림있나):
+    """손풀이 대본에서 보여 줄 그림이 없는 그림 줄을 뺀다(빈 틀을 안 남김). 그 옆 칸 풀이만 남으면 `칸` 도 떼어 왼쪽에서 시작한다"""
+    if not 대본인가(줄들):
+        return 줄들
+    뺄 = [i for i, z in enumerate(줄들) if isinstance(z, dict) and z.get("kind") == "그림" and not 그림있나(z)]
+    if not 뺄:
+        return 줄들
+    새 = [dict(z) if isinstance(z, dict) else z for z in 줄들]
+    for i in 뺄:
+        if _칸(줄들[i]) is None:
+            continue
+        a, b = i, i + 1
+        while a > 0 and _칸(줄들[a - 1]) is not None and 줄들[a - 1].get("문항") == 줄들[i].get("문항"):
+            a -= 1
+        while b < len(줄들) and _칸(줄들[b]) is not None and 줄들[b].get("문항") == 줄들[i].get("문항"):
+            b += 1
+        남 = [q for q in range(a, b) if q not in 뺄]
+        if len({_칸(줄들[q]) for q in 남}) == 1:
+            for q in 남:
+                새[q]["칸"] = None
+    for i in 뺄:                                    # 덩어리 사이 띄움은 바로 뒤 줄이 이어받는다
+        if i + 1 < len(새) and i + 1 not in 뺄 and _띄움(새[i]) > _띄움(새[i + 1]) and 새[i + 1].get("문항") == 새[i].get("문항"):
+            새[i + 1]["띄움"] = 새[i]["띄움"]
+    return [z for i, z in enumerate(새) if i not in 뺄]
 
 
 class 조판기:
@@ -1023,6 +1182,18 @@ class 조판기:
         b = self.지은글자(ch, sz)
         if b is not None:
             return b
+        if ch in _첨자글자:
+            c, 옮김 = _첨자글자[ch]
+            안 = self._glyph(_대신.get(c, c), sz * 첨자글자크기)
+            b, dy = Box(안.w), 옮김 * self.지은높이["cap"] * sz
+            b.add(안, 0, dy)
+            b.asc, b.desc = max(0.0, 안.asc - dy), max(0.0, 안.desc + dy)
+            return b
+        풀림 = _풀린글자(ch)
+        if 풀림:
+            if not 풀림.strip():
+                return Box(self.SPACE * sz, kind="space")
+            return self.hbox([self._glyph(_대신.get(c, c), sz) for c in 풀림], sz)
         self.missing.add(ch)
         return self.placeholder(sz)
 
@@ -1300,6 +1471,7 @@ class 조판기:
                 elif x - ax - a.w < 6.0 * sz:
                     맑 = 부호틈 if {a.kind, b.kind} & {"punct", "prime"} else 맑은틈
                     x = max(x, ax + self._비킴(a, b, 맑 * max(sz, 0.8), x - ax))
+            x += getattr(b, "앞벌림", 0.0)          # 세로 줄맞춤(`_줄맞춤`)
             xs.append(x)
             앞둘 = 앞둘[-1:] + [(b, x)]
             x += b.w
@@ -1326,10 +1498,42 @@ class 조판기:
         self.src, self.i, self._앞 = s, 0, 앞
         boxes = self.seq_list(sz, end=None)
         self._앞 = None
-        for b in boxes[1:]:
-            if b.kind == "op":
-                b.brk = 1
+        self._끊는정도(boxes)
         return boxes
+
+    @staticmethod
+    def _끊는정도(boxes):
+        """수식 맨 바깥 상자의 `brk`: 1.5 등호·관계 기호 앞, 1 덧셈·뺄셈 앞, 0.5 곱셈 앞(글씨를 줄여도 안 들 때만), 0.3 대괄호·절댓값
+        안쪽 연산자(더 마지막). 앞이 연산자인 `-`(「=-2」)는 부호라 앞에서 안 끊는다"""
+        글들 = [getattr(b, "글", "") for b in boxes]
+        깊이, d, 막대 = [], 0, {c: 글들.count(c) // 2 * 2 for c in ("|", "\\|", "\\vert", "\\Vert")}
+        본막대 = dict.fromkeys(막대, 0)
+        여는 = sum(c in _여는글 for c in 글들) - sum(c in _닫는글 for c in 글들)
+        for c in 글들:
+            if c in _닫는글:
+                d = max(0, d - 1)
+            elif c in 막대 and 본막대[c] % 2:
+                본막대[c] += 1
+                d = max(0, d - 1)
+            깊이.append(d)
+            if c in _여는글:
+                if 여는 > 0:                     # 짝 없이 열기만 한 괄호(「\\left\\{ … \\right.」)는 안 센다
+                    여는 -= 1
+                else:
+                    d += 1
+            elif c in 막대 and 본막대[c] < 막대[c] and 본막대[c] % 2 == 0:
+                본막대[c] += 1
+                d += 1
+        앞 = None
+        for b, c, d in zip(boxes, 글들, 깊이):
+            if b.kind == "space":
+                continue
+            if b.kind == "op" and 앞 is not None and 앞.kind != "op":
+                정도 = 1.0 if c in ("+", "-", "\\pm", "\\mp", "±") else 0.5 if c in ("\\times", "\\div", "×", "÷", "\\cdot", ":") else 1.5
+                b.brk = 0.3 if d else 정도
+            elif 앞 is not None and 앞.kind == "punct" and not d:
+                b.brk = 1.2                      # `x=1,~y=2`: 쉼표 뒤
+            앞 = b
 
     def peek(self):
         return self.src[self.i] if self.i < len(self.src) else ""
@@ -1359,6 +1563,8 @@ class 조판기:
     def atom(self, sz):
         i = self.i
         b = self._atom(sz)
+        if b is not None:
+            b.글 = self.src[i:self.i].strip()
         if b is not None and getattr(self, "_앞", None) is not None:
             _자리표(b.strokes, self._앞 + i)
         return b
@@ -1559,6 +1765,7 @@ class 조판기:
                 b.add(놓, x)
                 b.w = x + sc.w + (0.0 if base.w > 0 else 첨자틈 * sz)
                 b.위첨자 = c == "^" and base.w > 0
+                b.글 = getattr(base, "글", "")
                 boxes[-1] = b
                 continue
             if c in "^_":            # 앞에 붙을 것이 없는 첨자({}_3C_1 의 앞쪽): 빈 밑에 붙임
@@ -1760,17 +1967,20 @@ class 조판기:
         열폭 = [max((z[j].w for z in 줄들 if j < len(z)), default=0.0) for j in range(열수)]
         최소위 = 0.8 * self.f.수치["숫자높이"] * sz
         높이 = [(max([최소위] + [c.asc for c in z]), max([0.0] + [c.desc for c in z])) for z in 줄들]
-        전체 = sum(a + d for a, d in 높이) + 줄틈 * (len(줄들) - 1)
+        # 줄마다 앞 줄과의 틈. 두 줄에 다 분수(글자보다 훨씬 높은 칸)가 있으면 넓힌다
+        높은 = ["frac" in r and a + d > 1.7 * 최소위 / 0.8 for r, (a, d) in zip(_칸나누기(몸, "\\\\"), 높이)]
+        틈들 = [0.0] + [행렬분수틈 * sz if 높은[i - 1] and 높은[i] else 줄틈 for i in range(1, len(줄들))]
+        전체 = sum(a + d for a, d in 높이) + sum(틈들)
         top = -self.AXIS * sz - 전체 / 2
         b = Box(sum(열폭) + 칸틈 * (열수 - 1), -top, top + 전체)
         y = top
-        for z, (a, d) in zip(줄들, 높이):
-            y += a
+        for z, (a, d), 틈 in zip(줄들, 높이, 틈들):
+            y += 틈 + a
             x = 0.0
             for j, c in enumerate(z):
                 b.add(c, x + (0 if 이름 in ("cases", "aligned") else (열폭[j] - c.w) / 2), y)
                 x += 열폭[j] + 칸틈
-            y += d + 줄틈
+            y += d
         여닫 = _여닫이.get(이름)
         if not 여닫:                             # 여닫이 없는 행렬: 옆 행렬·`=` 에 붙지 않게 양옆을 띄움
             out = Box(b.w + 2 * 괄호틈 * sz, b.asc, b.desc)
@@ -1899,12 +2109,21 @@ class 조판기:
                         if s.get("src") is not None and 자리[0] <= s["src"] < 자리[1]:
                             s["형광"] = n
         for n, (항, 꼴, 뜻) in enumerate(_표시들(줄)):     # 대본 `표시`: 그 글 자리 획에 (번호, 꼴, 뜻), `_마무리` 가 긋는다
-            자리 = 찾기(text, 항)
+            자리 = _답찾기(text, 항) if 뜻 == "답" else 찾기(text, 항)
             if 자리:
                 for b in out:
                     for s in b.strokes:
                         if s.get("src") is not None and 자리[0] <= s["src"] < 자리[1] and "표시" not in s:
                             s["표시"] = (n, 꼴, 뜻)
+        for n, d in enumerate(줄.get("표시") or []):       # 원본 네모(그대로 옮기기): `_네모긋기` 가 두른다. 묶음이 같으면 여러 줄을 한 네모로
+            자리 = 찾기(text, d.get("항")) if isinstance(d, dict) and d.get("꼴") == "네모" else None
+            for s in (s for b in out for s in b.strokes) if 자리 else ():
+                if s.get("src") is not None and 자리[0] <= s["src"] < 자리[1]:
+                    s["네모"] = d.get("묶음") or (줄.get("id"), n)
+        for a, 벌림 in 줄.get("_벌림") or ():
+            b = self._자리상자(out, a)
+            if b is not None:
+                b.앞벌림 = 벌림
         self._답칠넓히기(줄, text, out)
         for d in (줄.get("색항") or []) if not 색이름 else []:    # 줄 안에서 색이 갈린 항: 그 글 자리 획만 다시 물들인다
             색 = 양식꼴.원본색값(y, d.get("색")) if isinstance(d, dict) else None
@@ -1924,12 +2143,70 @@ class 조판기:
                             s["color"] = c
         return out
 
+    @staticmethod
+    def _자리상자(boxes, a):
+        """줄 글 자리 a 의 글이 든 상자(맨 앞 상자는 빼고). 없으면 None"""
+        for i, b in enumerate(boxes):
+            if any(s.get("src") is not None and s["src"] >= a for s in b.strokes):
+                return b if i else None
+        return None
+
+    def _줄맞춤(self, 줄들, x0s, 테두리, k, G):
+        """원본에서 세로로 줄을 맞춘 기호(`표시` 꼴 「맞춤」)를 가장 오른쪽 줄에 맞춰 벌린다. 고친 줄만 `_벌림` [(자리, 폭)…] 을 단
+        사본인 줄 목록. 줄이 꺾이게 되면 그 묶음은 안 맞춘다"""
+        잰 = {}                                      # 줄 차례 → [(자리, 열쇠, x)], 줄 끝 x
+        for i, 줄 in enumerate(줄들):
+            맞 = _맞춤들(줄)
+            if not 맞:
+                continue
+            if self.seed is not None:
+                self._씨앗(줄)
+            boxes = self.줄상자들(줄, 줄.get("_크기", 1.0))
+            xs, 끝 = self._자리(boxes)
+            자리x = {id(b): x for b, x in zip(boxes, xs)}
+            상 = [(a, 열쇠, self._자리상자(boxes, a)) for a, 열쇠 in 맞]
+            if x0s[i] + 끝 * k <= 테두리[i][1] and all(b is not None for _, _, b in 상):
+                잰[i] = [(a, 열쇠, x0s[i] + 자리x[id(b)] * k) for a, 열쇠, b in 상], x0s[i] + 끝 * k
+        뺀 = set()
+        while True:
+            벌림 = {i: [] for i in 잰}
+            멈춤 = set()
+            열쇠들 = list(dict.fromkeys(열쇠 for n in range(max((len(v[0]) for v in 잰.values()), default=0))
+                                     for v in 잰.values() for _, 열쇠, _ in v[0][n:n + 1]))
+            for 열쇠 in 열쇠들:
+                줄별 = [(i, a, x + sum(w for _, w in 벌림[i])) for i, (맞, _) in 잰.items() if i not in 멈춤 and i not in 뺀
+                      for a, z, x in 맞 if z == 열쇠]
+                if len(줄별) < 2:
+                    continue
+                닿음 = max(x for _, _, x in 줄별)
+                if 닿음 - min(x for _, _, x in 줄별) > 맞춤최대 * G:
+                    멈춤 |= {i for i, _, _ in 줄별}
+                    continue
+                for i, a, x in 줄별:
+                    if 닿음 - x > 0.05:
+                        벌림[i].append((a, 닿음 - x))
+            넘친 = {i for i, (_, 끝) in 잰.items() if i not in 뺀 and 끝 + sum(w for _, w in 벌림[i]) > 테두리[i][1]}
+            if not 넘친:
+                break
+            뺀 |= {i for i, (맞, _) in 잰.items() if any(열쇠 == z for q in 넘친 for _, z, _ in 잰[q][0] for _, 열쇠, _ in 맞)}
+        return [dict(줄, _벌림=[(a, w / k) for a, w in 벌림[i]]) if 벌림.get(i) else 줄 for i, 줄 in enumerate(줄들)]
+
     def _답칠넓히기(self, 줄, text, out):
         """답 형광은 줄 끝 수식 하나에만 붙어서 「∴ 옳은 것 : ㄴ, ㅁ」 은 ∴ 만, 「y=1/2 과 y=3/2」 는 뒤 값만 칠해졌다.
         대본이 `답` 이라고 짚은 항이 칠에서 빠졌으면 첫 답부터 끝 답까지 칠한다(칠이 답과 안 겹치면 그 칠은 뗀다)."""
-        자리들 = [z for z in (찾기(text, 항) for 항, _, 뜻 in _표시들(줄) if 뜻 == "답") if z]
+        자리들 = [z for z in (_답찾기(text, 항) for 항, _, 뜻 in _표시들(줄) if 뜻 == "답") if z]
         획들 = [s for b in out for s in b.strokes if s.get("src") is not None]
         칠 = [s for s in 획들 if s.get("ans")]
+        통째 = 답통째(text) if 칠 else None
+        if 통째:
+            꼬리 = next((s["표시"] for s in 획들 if s.get("표시") and s["표시"][1:] == ("글자", "답")), None)
+            for s in 획들:
+                s.pop("ans", None)
+                if 통째[0] <= s["src"] < 통째[1]:
+                    s["ans"] = True
+                    if 꼬리:
+                        s["표시"] = 꼬리             # 짚은 항만이 아니라 답 전체를 답 글자색으로
+            return
         if not 자리들 or not 칠:
             return
         답획 = [s for s in 획들 if any(a <= s["src"] < b for a, b in 자리들)]
@@ -1990,7 +2267,7 @@ class 조판기:
             if abs(새x0 - x0) >= 0.5:
                 if self.seed is not None:
                     self._씨앗(줄)
-                블록 = self._줄블록(줄, 새x0, 테[1], G, k, 단, 줄칸, 분수칸, A)
+                새x0, 블록 = self._당겨짓기(줄, 새x0, x0, 블록, 테, G, k, 단, 줄칸, 분수칸, A)
                 지은[i] = [줄, 새x0, 블록, 테]
             if v == "⟹":
                 t = 줄.get("text") or ""
@@ -2059,6 +2336,9 @@ class 조판기:
         for i, z in enumerate(줄들):
             if not isinstance(z, dict):
                 return {}
+            if z.get("_단계머리") or z.get("_옆"):       # 새 단계와 옆 칸(공식)은 그림 옆 풀이가 아니다
+                그림칸 = False
+                continue
             c = out.get(i - 1, _칸(줄들[i - 1])) if i else None
             if z.get("kind") == "그림":
                 그림칸 = _칸(z) == 0
@@ -2174,6 +2454,7 @@ class 조판기:
                 미룬까닭 = []
         out += 미룬까닭
         out += 옆줄
+        묶음다시(줄들, out)
         return out, {i: z["_옆"] for i, z in enumerate(out) if "_옆" in z}
 
     def _대본꼴(self, 줄들):
@@ -2220,8 +2501,11 @@ class 조판기:
         return 줄들
 
     def 줄나누기(self, boxes, 폭첫, 폭이음):
-        """상자 목록 → 줄(상자 목록)들. 수식 밖 띄어쓰기(2)를 먼저, 없으면 수식 안 연산자 앞(1)에서 끊는다."""
+        """상자 목록 → 줄(상자 목록)들. 수식 밖 띄어쓰기·쉼표 뒤와 등호 앞, 덧셈·뺄셈 앞에서만 끊는다. 되도록 줄을 채우고
+        (같은 만큼 차면 띄어쓰기·등호 먼저), 화살표나 ∴ 만 남는 자리는 피한다. 그런 자리가 없으면 곱셈 앞, 대괄호 안 연산자 앞,
+        끝으로 아무 상자 앞(`dx` 는 안 가름)이고, 그때마다 `self.억지끊음` 에 센다(`_줄블록` 이 글씨를 줄여 다시 해 본다)."""
         rows = []
+        self.억지끊음 = 0
         rest = list(boxes)
         while rest:
             while rest and rest[0].kind == "space":
@@ -2234,14 +2518,32 @@ class 조판기:
                 rows.append(rest)
                 break
             j = next(i for i, b in enumerate(rest) if xs[i] + b.w > 폭)
-            at = None
-            for pr in (2, 1):
-                후보 = [b for b in range(1, min(j, len(rest) - 1) + 1) if rest[b].brk == pr]
-                if 후보:
-                    at = max(후보)
-                    break
+            끝까지 = range(1, min(j, len(rest) - 1) + 1)
+
+            def 머리뿐(b):
+                """끊으면 앞줄에 화살표·∴·이름 한 글자만 남는가"""
+                남 = [z for z in rest[:b] if z.kind != "space"]
+                return len(남) < 2 or all(z.kind == "op" or getattr(z, "글", "") in ("\\therefore", "∴") for z in 남[:-1]) and len(남) <= 2
+
+            def 점수(b):
+                정도 = rest[b].brk
+                덤 = 0.15 if 정도 >= 1.2 else 0.0
+                if 정도 == 2:                    # 뒤 덩이(다음 띄어쓰기까지)가 다음 줄에 통째로 들면 식 가운데보다 먼저
+                    e = next((i for i in range(b + 1, len(rest)) if rest[i].brk == 2), len(rest))
+                    덤 = 1.0 if (xs[e] if e < len(rest) else end) - xs[b] <= 폭이음 and xs[b] >= 0.25 * 폭 else 0.25
+                return xs[b] / 폭 + 덤 - (1.0 if 머리뿐(b) else 0.0)
+            후보 = [b for b in 끝까지 if rest[b].brk >= 1]
+            at = max(후보, key=점수) if 후보 else None
+            if at is None or 머리뿐(at):
+                self.억지끊음 += 1
             if at is None:
-                at = max(j, 1)
+                for 정도 in (0.5, 0.3):
+                    후보 = [b for b in 끝까지 if rest[b].brk == 정도]
+                    if 후보:
+                        at = max(후보)
+                        break
+            if at is None:
+                at = next((b for b in range(max(j, 1), 0, -1) if getattr(rest[b - 1], "글", "") != "d"), max(j, 1))
             rows.append(rest[:at])
             rest = rest[at:]
         return rows
@@ -2309,6 +2611,7 @@ class 조판기:
 
         # ① 줄마다 블록 짓기(쪽 자리와 상관없음). 주석을 가리키는 글 옆에 놓으려면 그 글의 x 를 먼저 알아야 한다
         # 나란한 칸(판독 `칸`): 쪽 너비를 칸 수로 나눠 칸마다 왼끝·오른끝을 따로 둔다
+        줄들 = 빈그림빼기(줄들, lambda z: isinstance(z.get("그림명세"), dict) or z.get("획") or self._그림자료(z))
         if 대본인가(줄들):
             줄들 = 끝화살떼기(줄들)
         줄들, 옆들 = self._구조꼴(줄들)              # 옆들: 옆 칸 줄 차례 → (쌓는 차례, 닻 단계)
@@ -2378,6 +2681,7 @@ class 조판기:
                         테두리[i] = (왼 + (a - 왼) * r, 왼 + (b - 왼) * r)
                         x0s[i] = 테두리[i][0] + (x0s[i] - a) * r
                     x0s[i] = min(x0s[i], 테두리[i][1] - 4 * G)
+        줄들 = self._줄맞춤(줄들, x0s, 테두리, k, G)
         지은 = []                        # [(줄, x0, 블록, (왼끝, 오른끝))]
         for i, 줄 in enumerate(줄들):
             if self.seed is not None:
@@ -2414,7 +2718,7 @@ class 조판기:
                 continue
             if self.seed is not None:            # 같은 씨앗으로 다시 지어 글씨 흔들림은 그대로
                 self._씨앗(줄)
-            지은[i] = [줄, 새x0, self._줄블록(줄, 새x0, 테[1], G, k, 단, 줄칸, 분수칸, A), 테]
+            지은[i] = [줄, *self._당겨짓기(줄, 새x0, x0, 블록, 테, G, k, 단, 줄칸, 분수칸, A), 테]
         # 왼묶음 옆(판독 `왼묶음옆`): 묶인 줄들을 앞 줄 끝 오른쪽, 괄호 자리 뒤에 둔다. 한 줄씩 안 들면 들인 자리 그대로
         옆묶음 = {}                                  # 첫 줄 차례 → 끝 차례(안 듦)
         for a, n, 꼴, 옆 in 왼묶음들(줄들):
@@ -2537,6 +2841,27 @@ class 조판기:
             if 밀기 <= 2 * G and mx[1] + 밀기 <= 지은[j][3][1]:
                 지은[j][1] = mx0 + 밀기
                 같은층.add(j)
+        # 한 층에 나란한 메모가 저마다 가리킨 항 바로 아래에 들면 거기 두고 곧은 화살표로 잇는다. ↳ 로 꺾으면 둘째 화살표가 앞 메모
+        # 글에 막혀 빠진다. 화살표가 설 만큼 반 칸 내린다
+        for a in [j - 1 for j in 같은층 if j - 1 not in 같은층]:
+            e = a + 1
+            while e in 같은층:
+                e += 1
+            잉크 = [가로(0.0, 지은[j][2]) for j in range(a, e)]
+            표적 = [화살x[지은[j][0]["id"]] for j in range(a, e)]
+            왼들, 끝 = [], None
+            for (p, q), cx in zip(잉크, 표적):
+                왼들.append(max(cx - (q - p) / 2, 끝 + G / 2 if 끝 is not None else 지은[a][3][0]))
+                끝 = 왼들[-1] + q - p
+            밀림 = max(v - (cx - (q - p) / 2) for v, (p, q), cx in zip(왼들, 잉크, 표적))
+            왼들 = [v - min(밀림 / 2, max(0.0, 왼들[0] - 지은[a][3][0])) for v in 왼들]
+            if (any(h.get("화살글") for h in 화살 if h["주석"] in {지은[j][0]["id"] for j in range(a, e)})
+                    or 왼들[-1] + 잉크[-1][1] - 잉크[-1][0] > 지은[a][3][1]
+                    or not all(v + 곧은메모틈 <= cx <= v + q - p - 곧은메모틈 for v, (p, q), cx in zip(왼들, 잉크, 표적))):
+                continue
+            for j, v, (p, _) in zip(range(a, e), 왼들, 잉크):
+                sts, 칸수, 더 = 지은[j][2][0]
+                지은[j][1:3] = [v - p, [(_획옮김(sts, 띄움칸 * G), 칸수 + 띄움칸, 더)]]
         메모나란 -= {j for j in 메모나란 if j in 같은층 or j + 1 in 같은층}
 
         def 행렬(줄):
@@ -3015,6 +3340,22 @@ class 조판기:
             return 0.0
         return self._자리(self.줄상자들(줄, 줄.get("_크기", 1.0)))[1]
 
+    def _당겨짓기(self, 줄, 새x0, 옛x0, 옛블록, 테, *값):
+        """줄을 새x0 으로 옮겨 짓되(`=` 맞춤·⟹ 계단), 오른쪽으로 밀려 줄이 더 꺾이면 안 꺾이는 데까지 왼쪽으로 당긴다
+        (아무리 당겨도 꺾이면 옛 자리 그대로). (x0, 블록)"""
+        블록 = self._줄블록(줄, 새x0, 테[1], *값)
+        if len(블록) <= len(옛블록) and not self.억지끊음 and self.줄인배 == 1.0 or 새x0 <= 옛x0:
+            return 새x0, 블록
+        k = 값[1]
+        if self.seed is not None:
+            self._씨앗(줄)
+        x = 테[1] - self._자리(self.줄상자들(줄, 줄.get("_크기", 1.0)))[1] * k - 1.0
+        if self.seed is not None:
+            self._씨앗(줄)
+        if 옛x0 < x < 새x0:
+            return x, self._줄블록(줄, x, 테[1], *값)
+        return 옛x0, self._줄블록(줄, 옛x0, 테[1], *값)
+
     def _줄블록(self, 줄, x0, 오른끝, G, k, 단, 줄칸, 분수칸, A):
         """줄 하나 → [(획 목록(줄 원점 0,0 기준 쪽 단위), 칸 수, 더 들여쓰기)]"""
         if 줄.get("kind") == "그림":
@@ -3022,8 +3363,20 @@ class 조판기:
         if not (줄.get("text") or "").strip():
             return [([], 줄칸, 0.0)]
         블록 = []
-        boxes = self.줄상자들(줄, 줄.get("_크기", 1.0))
+        크기 = 줄.get("_크기", 1.0)
+        boxes = self.줄상자들(줄, 크기)
         rows = self.줄나누기(boxes, (오른끝 - x0) / k, (오른끝 - x0 - 단) / k)
+        억지, self.줄인배 = self.억지끊음, 1.0
+        for 배 in 긴식줄임 if 억지 else ():               # 끊을 데가 없는 긴 식은 가운데를 자르지 않고 글씨를 줄인다
+            if self.seed is not None:
+                self._씨앗(줄)
+            새boxes = self.줄상자들(줄, 크기 * 배)
+            새rows = self.줄나누기(새boxes, (오른끝 - x0) / k, (오른끝 - x0 - 단) / k)
+            if self.억지끊음 < 억지:
+                boxes, rows, 억지, self.줄인배 = 새boxes, 새rows, self.억지끊음, 배
+            if not 억지:
+                break
+        self.억지끊음 = 억지
         끊음, 폭 = (줄.get("id"), 줄.get("text")), 오른끝 - x0     # 끊는 자리도 「보통」 그대로(글씨 폭이 달라 줄 수가 바뀌지 않게)
         if self._칸적음 is not None:
             차례 = {id(b): i for i, b in enumerate(boxes)}
@@ -3113,11 +3466,14 @@ class 조판기:
             if min(zx) > max(줄x) and min(zy) < max(ty) + 반칸 and max(zy) > min(ty) - 반칸:     # 옆 메모: 줄 끝에서 가로 화살표
                 x0, x1 = max(줄x) + 2.0, min(zx) - 2.0
                 if x1 - x0 >= 4.0 and not h.get("화살글"):      # 「→0으로 감」처럼 글이 화살표로 시작하면 안 그음
+                    if self._막힌띠(쪽, (h["대상"], h["주석"]), x0, 가운데y - 1.0, x1, 가운데y + 1.0):
+                        continue
                     for p in ([(x0, 가운데y), (x1, 가운데y)], [(x1 - 2.6, 가운데y - 2.2), (x1, 가운데y), (x1 - 2.6, 가운데y + 2.2)]):
-                        쪽["획"].append(dict(kind="polyline", color=주[0]["color"], w=self.W0 * 0.8 * 펜비, pts=[p], 줄=h["주석"]))
+                        쪽["획"].append(dict(kind="polyline", color=주[0]["color"], w=self.W0 * 0.8 * 펜비, pts=[p], 줄=h["주석"], 화살=h["대상"]))
                 continue
             방향 = 1 if h["아래"] else -1
-            시작y = max(ty) + 2.0 if h["아래"] else min(ty) - 2.0
+            틈 = 2.0 + (표시틈 + 네모굵기 if any(s.get("네모") for s in 대) else 0.0)      # 네모를 두른 항은 네모 밖에서 시작
+            시작y = max(ty) + 틈 if h["아래"] else min(ty) - 틈
             if (가운데y - 시작y) * 방향 < 3.0:
                 continue                  # 위아래가 붙어 있으면 화살표가 글을 덮는다
             끝x = min(zx) - 2.5
@@ -3125,33 +3481,30 @@ class 조판기:
                 cx = self._빈세로(쪽, h, 대, cx, 시작y, 가운데y, 끝x - 4.0)
                 if cx is None:
                     continue              # 사이 줄 글을 뚫지 않고는 못 감: 화살표 없이 주석만
+                if self._막힌띠(쪽, (h["대상"], h["주석"]), cx, 가운데y - 1.0, 끝x, 가운데y + 1.0):
+                    continue
                 길 = [(cx, 시작y), (cx, 가운데y), (끝x, 가운데y)]
                 머리 = [(끝x - 2.6, 가운데y - 2.2), (끝x, 가운데y), (끝x - 2.6, 가운데y + 2.2)]
             else:                         # 주석이 글 바로 아래(위)라 꺾을 자리가 없다: 곧은 화살표
                 끝y = min(zy) - 2.0 if h["아래"] else max(zy) + 2.0
                 x = min(max(cx, min(zx)), max(zx))
+                if self._막힌띠(쪽, (h["대상"], h["주석"]), x - 1.5, 시작y, x + 1.5, 끝y):
+                    continue
                 길 = [(x, 시작y), (x, 끝y)]
                 머리 = [(x - 2.2, 끝y - 2.6 * 방향), (x, 끝y), (x + 2.2, 끝y - 2.6 * 방향)]
             for p in (길, 머리):
-                쪽["획"].append(dict(kind="polyline", color=주[0]["color"], w=self.W0 * 0.8 * 펜비, pts=[p], 줄=h["주석"]))
+                쪽["획"].append(dict(kind="polyline", color=주[0]["color"], w=self.W0 * 0.8 * 펜비, pts=[p], 줄=h["주석"], 화살=h["대상"]))
+
+    @staticmethod
+    def _막힌띠(쪽, 뺄줄, x0, y0, x1, y1):
+        """네모 (x0, y0)~(x1, y1) 이 다른 줄 글을 가로지르는가"""
+        return any(a <= max(x0, x1) and b >= min(x0, x1) for a, b in 글띠들(쪽["획"], min(y0, y1), max(y0, y1), 뺄줄))
 
     @staticmethod
     def _빈세로(쪽, h, 대, cx, y0, y1, 오른끝):
         """지시선 세로 다리 x: 가운데 cx 가 사이 줄 글 획을 뚫으면 가리키는 글 폭 안(오른끝까지)에서 빈 x 를 찾는다.
         못 찾으면 None"""
-        위, 아래 = min(y0, y1), max(y0, y1)
-        막 = []
-        for s in 쪽["획"]:
-            if s.get("줄") in (h["대상"], h["주석"]) or s.get("highlighter"):
-                continue
-            ps = [p for pc in s["pts"] for p in pc]
-            if not ps:
-                continue
-            ys = [p[1] for p in ps]
-            if max(ys) < 위 or min(ys) > 아래:
-                continue
-            xs = [p[0] for p in ps]
-            막.append((min(xs) - 1.5, max(xs) + 1.5))
+        막 = [(a - 1.5, b + 1.5) for a, b in 글띠들(쪽["획"], min(y0, y1), max(y0, y1), (h["대상"], h["주석"]))]
         if not any(a <= cx <= b for a, b in 막):
             return cx
         tx = [x for s in 대 for pc in s["pts"] for x, _ in pc]
@@ -3254,7 +3607,7 @@ class 조판기:
                 ys = [yy for pc in s["pts"] for _, yy in pc]
                 # 답상자·형광 칠은 `_마무리` 가 뒤에 긋는다: 그 칠이 나갈 만큼 미리 넓혀 잰다
                 p = 3.0 + 0.5 * float((y.get("답상자") or {}).get("굵기", 0)) if s.get("ans") else (
-                    (표시틈 if s["표시"][1] != "밑선" else 밑선틈) if s.get("표시") else 2.0 if s.get("형광") is not None else 0.0)
+                    (표시틈 if s["표시"][1] != "밑선" else 밑선틈) if s.get("표시") else 표시틈 + 네모굵기 / 2 if s.get("네모") else 2.0 if s.get("형광") is not None else 0.0)
                 상.append((min(xs) - p, min(ys) - p, max(xs) + p, max(ys) + p))
             for g in 쪽.get("그림", ()):
                 if g.get("줄") in ids:
@@ -3264,6 +3617,10 @@ class 조판기:
             x0 = max(min(r[0] for r in 상) - 상자틈, max(왼 - 상자틈, 0.0))
             x1 = min(max(r[2] for r in 상) + 상자틈, W - 2.0)
             y0, y1 = min(r[1] for r in 상) - 상자틈, max(r[3] for r in 상) + 상자틈
+            if 색이름 == "회색":              # 그대로 옮기기의 회색 네모: 한 줄 네모(`_네모들`)와 같은 옅고 굵은 선, 글씨 뒤
+                쪽["획"].insert(0, dict(kind="rect", color=형광색, w=네모굵기, highlighter=True, 줄=줄들[a].get("id"),
+                                       pts=[[(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]]))
+                continue
             색 = 양식꼴.원본색값(y, 색이름) or 양식꼴.색값(y["색"].get("본문", "검정"))
             쪽["획"].append(dict(kind="rect", color=색, w=self.W0 * 펜비 * 상자굵기, highlighter=False, 줄=줄들[a].get("id"),
                                 pts=[[(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]]))
@@ -3428,6 +3785,9 @@ class 조판기:
                 왼 = 오 = (g[0] + g[2]) / 2
             out.insert(0, dict(kind="polyline", pts=[[(왼, cy), (오, cy)]],
                                color=형광색, w=굵기, highlighter=True, 줄=g[4]))
+        for g in self._네모들(out):
+            out.insert(0, dict(kind="rect", pts=[[(g[0], g[1]), (g[2], g[1]), (g[2], g[3]), (g[0], g[3]), (g[0], g[1])]],
+                               color=형광색, w=네모굵기, highlighter=True, 줄=g[4]))
         self._표시긋기(out)
         if ans and 상자:
             groups = self._상자묶기(ans, lambda s: None)
@@ -3447,6 +3807,7 @@ class 조판기:
             s.pop("src", None)
             s.pop("형광", None)
             s.pop("표시", None)
+            s.pop("네모", None)
             s.pop("_모", None)
             s["color"] = tuple(s["color"])
             s["highlighter"] = bool(s.get("highlighter"))
@@ -3455,6 +3816,20 @@ class 조판기:
                     펼침.append(dict(s, pts=[[(round(x, 3), round(yy, 3)) for x, yy in pc]],
                                      id=str(uuid.UUID(int=self.idrng.getrandbits(128), version=4)).upper()))
         쪽["획"] = 펼침
+
+    def _네모들(self, out):
+        """원본 네모 [(왼, 위, 오른, 아래, 줄 id)]. 묶음이 같은 것은 줄이 달라도 한 네모(원본에서 여러 줄을 세로로 두른 것)"""
+        묶음 = {}
+        for s in out:
+            if s.get("네모") and s.get("줄") is not None and not s.get("highlighter"):
+                묶음.setdefault(s["네모"], []).append(s)
+        네모들 = []
+        for 열쇠, sts in 묶음.items():
+            조각 = self._상자묶기(sts, lambda s: None)
+            if isinstance(열쇠, str):
+                조각 = [[min(g[0] for g in 조각), min(g[1] for g in 조각), max(g[2] for g in 조각), max(g[3] for g in 조각), 조각[0][4]]]
+            네모들 += [(g[0] - 표시틈, g[1] - 표시틈, g[2] + 표시틈, g[3] + 표시틈, g[4]) for g in 조각]
+        return 네모들
 
     def _표시긋기(self, out):
         """대본 `표시`: 상자 = 항을 두른 형광펜 사각형(틈 3pt), 동그라미 = 항 상자를 품는 형광펜 타원

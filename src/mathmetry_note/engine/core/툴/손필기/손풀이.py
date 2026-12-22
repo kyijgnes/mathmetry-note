@@ -10,6 +10,7 @@ from pathlib import Path
 import 경로
 from 작업 import 글읽기, 바꿔쓰기
 from 툴.손필기 import 풀이줄 as L
+from 툴.손필기 import 항등식
 표시최대 = 4                       # 문항(= 노트 한 쪽)마다 강조 상한
 # 표시 꼴·뜻. 정본 enum 은 `풀이줄.표시꼴`·`표시뜻`(배치 덩어리가 더함),
 # 아직 없으면 여기서 붙여 지침·스키마·정리가 먼저 쓴다.
@@ -531,7 +532,8 @@ _이름아님 = re.compile(r"[+\-]|\\(?:times|cdot|div)(?![A-Za-z])")
 
 def 확인할새식(식: str, 원문전부: str) -> bool:
     r"""새 식(`새식들`) 가운데 「확인할 곳」(대본 줄 `의심`)에 올릴 것인가. 셋은 뺀다: 관계(=·<·⇒)가 없는 식(`$\triangle$`·`$\times$`), `\mathrm` 표기만 다른 식,
-    원문에 `=값` 으로 있는 값을 「이름=값」 으로 되풀이한 결론(`∴ d=6`, 이름에 +·−·곱이 없을 때). 채점(`새식` 수)은 그대로."""
+    원문에 `=값` 으로 있는 값을 「이름=값」 으로 되풀이한 결론(`∴ d=6`, 이름에 +·−·곱이 없을 때). `=S_x` 처럼 이름만 가리키는
+    조각도 뺀다. 채점(`새식` 수)은 그대로."""
     k = _머리떼기(식열쇠(식)).replace(r"\mathrm", "")
     전부 = 원문전부.replace(r"\mathrm", "")
     if not k or not _관계식.search(k) or 실렸나(k, 전부):
@@ -540,6 +542,22 @@ def 확인할새식(식: str, 원문전부: str) -> bool:
     이름 = re.sub(r"\([^()]*\)", "", 마디[0])                # 이름의 괄호 안(`f'(-1)` 의 -1)은 연산이 아니다
     if len(마디) == 2 and 마디[1] and ("=" + 마디[1]) in 전부 and 이름 and not _이름아님.search(이름):
         return False
+    return not (len(마디) == 2 and not 마디[0] and _이름만.fullmatch(마디[1]))
+
+
+_이름만 = re.compile(r"[A-Za-z](?:_[A-Za-z]+)?")
+_대입말 = re.compile(r"\s*(?:를|을|로|으로)?\s*(?:다시\s*)?(?:대입|치환|되돌)")
+
+
+def 확인할설명식(식: str, 뒷말: str, 줄글: str, 근거전부: str) -> bool:
+    """설명 글(까닭·단계 제목)의 식을 「확인할 곳」에 올릴 것인가. `확인할새식` 에 더해 둘을 뺀다:
+    늘 참인 식(`항등식.참인가`), 그리고 「$x=2$ 대입」 처럼 한 일을 알리는 말인데 넣은 것이 그 줄에 실제로 보이는 것."""
+    if not 확인할새식(식, 근거전부) or 항등식.참인가(식):
+        return False
+    마디 = 식열쇠(식).split("=")
+    if _대입말.match(뒷말) and len(마디) == 2 and 마디[1] and any(re.fullmatch(r"[a-z]", m) for m in 마디):
+        줄식 = " ".join(식열쇠(f) for f in _식들(줄글))                # 왼쪽 자리에 오른쪽을 넣는다: 오른쪽이 줄에 보여야 함
+        return not re.search(r"(?<![0-9A-Za-z\\])" + re.escape(마디[1]) + r"(?![0-9A-Za-z])", 줄식)
     return True
 
 
@@ -690,10 +708,18 @@ def 정답기호(원문: list[dict], 문제값: dict | None = None) -> str:
 
 
 def 결론줄(줄들: list[dict]) -> dict | None:
-    """답상자·역할 결론인 끝 줄, 없으면 마지막 원문 본문 줄."""
-    본문 = [x for x in 줄들 if x.get("kind", "본문") == "본문" and not 제외줄(x)]
+    """답상자·역할 결론인 끝 줄(해설에 답 줄이 없어 더한 `덧` 결론도), 없으면 마지막 원문 본문 줄."""
+    본문 = [x for x in 줄들 if x.get("kind", "본문") == "본문" and x.get("역할") not in ("머리", "단계머리")]
     결론 = [x for x in 본문 if x.get("답상자") or x.get("역할") == "결론"]
-    return (결론 or 본문 or [None])[-1]
+    return (결론 or [x for x in 본문 if not 제외줄(x)] or [None])[-1]
+
+
+def 답상자하나로(줄들: list[dict]) -> None:
+    """답 형광은 마지막 답에만: 끝 결론보다 앞선 답상자 줄 가운데 답이라 짚은 항이 없는 줄(중간 식)은 보통 줄로 돌린다(제자리)."""
+    답줄 = [x for x in 줄들 if x.get("답상자")]
+    for x in 답줄[:-1]:
+        if not any(isinstance(v, dict) and v.get("뜻") == "답" for v in x.get("표시") or []):
+            x["답상자"] = False
 
 
 def 답붙이기(줄들: list[dict], 답: str) -> None:
@@ -744,6 +770,9 @@ def _그림글(원문: list[dict], 문제값: dict | None) -> tuple[str, list[st
 
 
 _다른풀이머리 = re.compile(r"^\s*[\[［(<〈]?\s*다른\s*풀이\s*[\]］)>〉]?\s*:?\s*$")
+
+
+_다른풀이앞 = re.compile(r"^\s*[\[［(<〈]\s*다른\s*풀이\s*[\]］)>〉]")
 
 
 def 축맞추기(명세):
@@ -995,6 +1024,47 @@ def 동작글인가(글: str, 근거: str) -> bool:
     return True
 
 
+_끝동작 = {"확인", "대입", "비교", "보기", "들기", "찾기", "구하기", "계산", "나눔", "바꿈", "조사", "적용", "이용"}
+_이름난까닭 = re.compile(r"(정리|판정법|판정|정의|법칙|공식|성질|미분법|적분법|치환|적분|미분)$")
+_표지뒤 = r"\s*[.):]?(?![가-힣A-Za-z0-9])\s*"
+
+
+def 보기줄들(단계들: list[dict], 이름들: list[str]) -> dict[str, tuple[str, list[dict]]]:
+    """표의 보기 이름(ㄱ·가·①) → (그 보기를 푼 단계 제목에서 이름을 뗀 글, 그 보기를 푼 줄들)."""
+    표지 = {k: re.compile(r"^[\s$]*(?:보기\s*)?\(?" + re.escape(k) + _표지뒤) for k in 이름들 if k}
+    out = {k: ("", []) for k in 표지}
+    for s in 단계들:
+        제목 = _글(s.get("제목"))
+        지금 = next((k for k, 꼴 in 표지.items() if 꼴.match(제목)), None)
+        if 지금:
+            out[지금] = (표지[지금].sub("", 제목).strip(), out[지금][1])
+        for z in s.get("줄") or []:
+            if not isinstance(z, dict):
+                continue
+            지금 = next((k for k, 꼴 in 표지.items() if 꼴.match(_글(z.get("text")))), 지금)
+            if 지금:
+                out[지금][1].append(z)
+    return out
+
+
+def 하는일채우기(옛글: str, 제목: str, 줄들: list[dict], 근거: str, 식전부: str) -> str:
+    """원문에 글자 그대로 없어 비운 「하는 일」 칸에 넣을 근거 한 마디. 그 보기를 푼 줄에 이미 적힌 말에서만 고른다. 없으면 빈 글.
+    차례: 모델 글이 원문 낱말 + 동작이면 그대로 · 반례 · 모델 글과 낱말이 겹치는 까닭 · 이름난 까닭(정리·판정법) · 단계 제목 · 남은 까닭."""
+    근거 += " " + " ".join(_글(z.get("text")) for z in 줄들 if not z.get("덧"))
+    낱들 = _식.sub(" ", 옛글).split()
+    if 낱들 and 낱들[-1] in _끝동작 and all(_있는식(f, 식전부) for f in _식들(옛글)) and all(
+            re.fullmatch(r"[가-힣]+", 낱) and re.sub(r"(을|를|에|의|로|으로)$", "", 낱) in 근거 for 낱 in 낱들[:-1]):
+        return 옛글
+    if "반례" in 근거 and ("반례" in 옛글 or "반례" in 제목):
+        return "반례"
+    까닭 = [c for c in (_글(z.get("까닭")) for z in 줄들) if c and len(re.sub(r"\\\\[A-Za-z]+|[\s${}]", "", c)) <= 14]
+    뜻낱 = [낱[:3] for 낱 in re.findall(r"[가-힣]{2,}", 옛글)]
+    겹친 = [c for c in 까닭 if any(낱 in c for 낱 in 뜻낱)]
+    이름난 = [c for c in 까닭 if _이름난까닭.search(c)]
+    제목 = "" if re.fullmatch(r"(보기|판정|답|결론|정답|풀이)?", 제목) else 제목
+    return (겹친 + 이름난 + ([제목] if 제목 else []) + 까닭 + [""])[0]
+
+
 def 줄인부정인가(글: str, 표지글: str, 원문: list[dict]) -> bool:
     """「일반적으로 성립 안 함」이 그 보기의 해설 줄 「(a) 일반적으로 성립하지 않는다」를 줄인 말인가."""
     m = re.fullmatch(r"([가-힣\s]+?)\s*안\s*(함|됨)", 글)
@@ -1137,6 +1207,7 @@ def 구조펴기(data: dict, 정도: str = 설명기본, 문제값: dict | None 
         if 원문 or 문제값:
             # 정답과 맞는 판정 말·동작 말은 원문에 글자 그대로 없어도 된다. 글 대조에서 빼 두었다가 제자리에 되돌린다
             둘것 = {}
+            일글 = {(i, j): r[j].strip() for i, r in enumerate(행들) for j in 일열 if i and j < len(r)}
             for i, r in enumerate(행들[1:] if 머리행 else [], 1):
                 for j, c in enumerate(r):
                     c = c.strip()
@@ -1150,6 +1221,17 @@ def 구조펴기(data: dict, 정도: str = 설명기본, 문제값: dict | None 
                 continue
             for (i, j), c in 둘것.items():
                 명세["요소"][0]["칸"][i][j] = c
+            # 원문에 글자 그대로 없어 비워진 「하는 일」 칸: 그 보기를 푼 줄의 근거로 채우고, 못 채우는 칸이 남으면 열을 뺀다
+            칸들 = 명세["요소"][0]["칸"]
+            푼줄 = 보기줄들(단계들, [r[0].strip(" $().") for r in 칸들[1:]]) if 일열 else {}
+            for j in 일열:
+                for i, r in enumerate(칸들[1:], 1):
+                    if j < len(r) and not r[j].strip():
+                        제목, 푼 = 푼줄.get(r[0].strip(" $()."), ("", []))
+                        r[j] = 하는일채우기(일글.get((i, j), ""), 제목, 푼, 설명, "".join(식열쇠(f) for f in 식목록))
+                if any(j >= len(r) or not r[j].strip() for r in 칸들[1:]):
+                    for r in 칸들[1:]:
+                        r[j:j + 1] = [""]
         표 = 명세["요소"][0]
         표["칸"], 뺀열 = 빈열빼기(표["칸"], 머리행)
         기록["열뺌"] += 뺀열
@@ -1162,8 +1244,12 @@ def 구조펴기(data: dict, 정도: str = 설명기본, 문제값: dict | None 
     다른 = [z for z in data.get("다른풀이") or [] if isinstance(z, dict) and _글(z.get("text"))]
     # 원문의 「[다른 풀이]」 머리 줄은 모델이 자주 빼먹는다. 원문 그대로 앞에 붙인다
     머리글 = next((x for x in 원문 or () if x.get("kind") != "그림" and _다른풀이머리.match(str(x.get("text") or ""))), None)
-    if 다른 and 머리글 is not None and not any(_다른풀이머리.match(_글(z.get("text"))) for z in 다른):
-        다른 = [{"text": 머리글["text"], "원문": [머리글["id"]]}] + 다른
+    # 「[다른 풀이] $식…$」 처럼 식과 한 줄이면 머리만 떼어 붙인다
+    앞머리 = 머리글 or next((x for x in 원문 or () if x.get("kind") != "그림" and _다른풀이앞.match(str(x.get("text") or ""))), None)
+    if 다른 and 앞머리 is not None and not any(
+            _다른풀이머리.match(_글(z.get("text"))) or _다른풀이앞.match(_글(z.get("text"))) for z in 다른):
+        글 = 앞머리["text"] if 머리글 is not None else _다른풀이앞.match(앞머리["text"]).group(0).strip()
+        다른 = [{"text": 글, "원문": [앞머리["id"]]}] + 다른
     for i, z in enumerate(다른):
         out.append(_줄칸(z, **({"띄움": 1} if i == 0 and out else {})))
     return out, 기록
@@ -1283,6 +1369,7 @@ def 정리(data, 원문: list[dict], 뺀=(), 지킬=(), 문제값: dict | None =
     if (끝 := 결론줄(날)) is not None and 끝.get("text") not in 지킬:
         답표시맞추기(끝, 원문, 문제값)
     답붙이기(날, 답)
+    답상자하나로(날)
     셀 = [j for j, x in enumerate(날) if not 제외줄(x)]
     새 = [(셀[j], 식) for j, 식 in 새식들(원문, [날[j] for j in 셀], 지킬)]
     원문전부 = _원문전부(원문)
@@ -1295,8 +1382,8 @@ def 정리(data, 원문: list[dict], 뺀=(), 지킬=(), 문제값: dict | None =
         if x.get("역할") == "머리" and x.get("자리"):
             continue
         글들 = [x.get("까닭") or ""] + ([x.get("text") or ""] if x.get("역할") in ("머리", "단계머리") else [])
-        for 식 in (f for 글 in 글들 for f in _식들(글)):
-            if 확인할새식(식, 근거전부):
+        for 식, 뒷말 in ((m.group(1).strip(), 글[m.end():]) for 글 in 글들 for m in _식.finditer(글)):
+            if 확인할설명식(식, 뒷말, x.get("text") or "", 근거전부):
                 x["_설명식"] = x.get("_설명식", []) + [식]
     if 구조기록 and 구조기록["머리뺌"] and 날:
         날[0]["_머리뺌"] = list(구조기록["머리뺌"])

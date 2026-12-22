@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "mathmetry-note",
   "display_name": "손풀이 노트",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "수학 해설지 hwpx 를 손글씨 풀이 노트(.goodnotes, PDF)로 만들기",
   "long_description": "해설지와 문제지(hwpx)를 넣으면 대화 중인 클로드가 풀이 대본을 쓰고, 이 서버가 손글씨 노트로 조판합니다. 결과는 내 문서의 Mathmetry MCP 폴더에 저장됩니다.",
   "author": {

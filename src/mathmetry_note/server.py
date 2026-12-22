@@ -16,7 +16,7 @@ import traceback
 from pathlib import Path
 
 엔진폴더 = Path(__file__).resolve().parent / "engine"
-이름, 판 = "mathmetry-note", "0.1.0"
+이름, 판 = "mathmetry-note", "0.1.1"
 한번에 = 5              # read_items 한 번에 읽을 문항
 한번에쪽 = 4            # view_pages 한 번에 볼 쪽
 

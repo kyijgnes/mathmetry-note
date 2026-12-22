@@ -1,0 +1,9 @@
+# 창구: secret·링크·로컬 DB 는 커밋하지 않는다
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.local.toml
+.env
+.env.*

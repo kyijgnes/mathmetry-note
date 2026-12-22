@@ -1,0 +1,5 @@
+# 로컬(wrangler dev)에서만 쓴다. 복사해 .dev.vars 로 둔다(커밋 안 됨).
+# 가짜 허브와 가짜 PC 는 `npm run fake` 가 띄운다. PC 열쇠는 시험용 글 local-pc-key-not-a-secret 의 해시.
+MATHMETRY_HUB_URL = "http://127.0.0.1:8081"
+MATHMETRY_HUB_TOKEN = "local-fake"
+PC_KEY_HASH = "764218ce940768a7bda4084e4d2face8b71974c1d5df229cdc3ae0835c92e5e8"

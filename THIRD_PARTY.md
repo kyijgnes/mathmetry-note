@@ -11,6 +11,15 @@
 | [PyMuPDF](https://github.com/pymupdf/PyMuPDF) (MuPDF 포함) | PDF 만들기, 쪽 그림 뽑기 | GNU AGPL 3.0 또는 Artifex 상용 라이선스 |
 | [Pillow](https://github.com/python-pillow/Pillow) | 해설지 속 그림 읽기 | MIT-CMU |
 
+## 웹 도구(`웹도구/`)가 따로 받는 것
+
+| 이름 | 쓰는 곳 | 라이선스 |
+|---|---|---|
+| [anthropic](https://github.com/anthropics/anthropic-sdk-python) | Claude API 부르기 | MIT |
+| [NumPy](https://github.com/numpy/numpy) | 스캔 쪽 그림 다루기 | BSD-3-Clause |
+| [pywin32](https://github.com/mhammond/pywin32) | PC 일꾼의 윈도우 기능 | PSF |
+| [wrangler · Miniflare](https://github.com/cloudflare/workers-sdk) | 창구 올리기와 시험 | MIT 또는 Apache-2.0 |
+
 ## 저장소에 들어 있는 것
 
 | 이름 | 내용 | 라이선스 |

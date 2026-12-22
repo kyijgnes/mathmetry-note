@@ -30,7 +30,7 @@ Claude 가 해설을 읽고 손으로 정리하듯 풀이 대본을 쓰면, 이 
    winget install astral-sh.uv
    ```
 
-2. 터미널을 새로 열고 서버를 미리 받아 둡니다. `mathmetry-note 0.1.0` 이 나오면 된 것입니다.
+2. 터미널을 새로 열고 서버를 미리 받아 둡니다. `mathmetry-note 0.1.1` 이 나오면 된 것입니다.
 
    ```
    uvx --from git+https://github.com/kyijgnes/mathmetry-note mathmetry-note --version
@@ -92,6 +92,12 @@ Claude 가 해설을 읽고 손으로 정리하듯 풀이 대본을 쓰면, 이 
 |---|---|
 | `MATHMETRY_MCP_ROOT` | 작업 자료와 결과를 둘 폴더. 기본 `내 문서\Mathmetry MCP` |
 | `MATHMETRY_WOBBLE` | 글씨 흔들림. `반듯하게` · `보통` · `자유롭게` |
+
+## 웹 도구
+
+`웹도구/` 는 같은 엔진을 브라우저에서 쓰게 만든 도구입니다. 링크를 받은 사람이 해설지를 올리면 내 윈도우 PC 가 변환해 노트를 돌려줍니다.
+클라우드플레어 워커와 PC 일꾼으로 돌고, MCP 서버와 달리 Claude API 를 부르므로 따로 만든 중계 서버가 필요합니다.
+돌리는 법은 [웹도구/README.md](웹도구/README.md) 에 있습니다. 아래의 「자료가 가는 곳」과 「안 되는 것」은 MCP 서버 이야기입니다.
 
 ## 라이선스
 
